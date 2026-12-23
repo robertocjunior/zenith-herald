@@ -2,6 +2,7 @@ name: zenith-herald
 
 services:
   bot:
+    image: ghcr.io/robertocjunior/zenith-herald:latest
     build:
       context: .
       dockerfile: Dockerfile

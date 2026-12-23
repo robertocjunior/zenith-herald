@@ -18,14 +18,18 @@ O Azure DevOps não informa o telefone dos usuários, por isso o de-para fica no
 
 ## Início rápido
 
-1. Crie o `.env` e preencha:
+1. Baixe os arquivos, crie o `.env` e preencha:
    ```bash
+   git clone https://github.com/robertocjunior/zenith-herald.git
+   cd zenith-herald
    cp example.env .env
    ```
 2. Suba o bot:
    ```bash
-   docker compose up --build -d
+   docker compose pull
+   docker compose up -d
    ```
+   Para compilar em vez de baixar a imagem, use `docker compose up --build -d`.
 3. Pegue o código de pareamento no log:
    ```bash
    docker compose logs -f bot
@@ -42,3 +46,11 @@ Para rodar sem Docker, exporte as variáveis do `.env` e execute `go run ./cmd/b
 - [SECURITY.md](SECURITY.md) — modelo de segurança
 - [AGENTS.md](AGENTS.md) — regras de desenvolvimento
 - [CHANGELOG.md](CHANGELOG.md) — histórico
+
+## Aviso
+
+Projeto independente, sem vínculo com WhatsApp ou Microsoft. Usa o [whatsmeow](https://github.com/tulir/whatsmeow), um cliente não oficial: a conta pode ser bloqueada, então use um número dedicado.
+
+## Licença
+
+Veja [LICENSE](LICENSE).

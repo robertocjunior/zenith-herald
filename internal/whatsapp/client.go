@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"go.mau.fi/whatsmeow"
@@ -33,6 +34,7 @@ type Client struct {
 	log       *slog.Logger
 	onVote    func(context.Context, approval.Vote) error
 	fatal     chan error
+	loggedOut atomic.Bool
 }
 
 // Open abre a sessão gravada em path (ou cria uma nova, ainda sem pareamento).
@@ -63,9 +65,17 @@ func (c *Client) OnVote(fn func(context.Context, approval.Vote) error) { c.onVot
 // Fatal avisa quando a sessão morreu e o processo precisa reiniciar para parear de novo.
 func (c *Client) Fatal() <-chan error { return c.fatal }
 
-// Close desconecta e fecha a sessão.
+// Close desconecta e fecha a sessão. Uma sessão desvinculada é apagada aqui: a remoção
+// feita pelo whatsmeow pode ser cancelada pelo encerramento, e o bot nunca mais parearia.
 func (c *Client) Close() {
 	c.wa.Disconnect()
+	if c.loggedOut.Load() && c.wa.Store.ID != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := c.wa.Store.Delete(ctx); err != nil {
+			c.log.Error("falha ao apagar sessão desvinculada", "error", err)
+		}
+	}
 	_ = c.container.Close()
 }
 
@@ -146,6 +156,7 @@ func (c *Client) handleEvent(evt any) {
 	case *events.TemporaryBan:
 		c.log.Error("WhatsApp bloqueado temporariamente", "motivo", e.String())
 	case *events.LoggedOut:
+		c.loggedOut.Store(true)
 		c.fail(errors.New("aparelho desvinculado do WhatsApp"))
 	case *events.StreamReplaced:
 		c.fail(errors.New("sessão do WhatsApp aberta em outro processo"))

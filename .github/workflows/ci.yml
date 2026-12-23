@@ -17,6 +17,8 @@ on:
       - ".golangci.yml"
       - ".github/workflows/ci.yml"
 
+  workflow_dispatch:
+
 permissions:
   contents: read
 

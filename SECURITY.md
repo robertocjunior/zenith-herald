@@ -23,4 +23,4 @@ Binário estático, usuário não-root, sistema de arquivos somente leitura, sem
 
 ## Reporte de vulnerabilidades
 
-Fale diretamente com o mantenedor antes de abrir issue pública.
+Use **Security > Report a vulnerability** no GitHub. Não abra issue pública.

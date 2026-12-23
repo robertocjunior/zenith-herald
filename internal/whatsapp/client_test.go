@@ -7,7 +7,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"go.mau.fi/whatsmeow/proto/waAdv"
 	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
 )
 
 func TestOpenAndResolveSender(t *testing.T) {
@@ -42,5 +44,47 @@ func TestOpenAndResolveSender(t *testing.T) {
 		if got != pn.User {
 			t.Errorf("%s: %q", name, got)
 		}
+	}
+}
+
+// Depois de desvinculado, o próximo início precisa voltar ao pareamento.
+func TestLoggedOutSessionIsDeleted(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "wa.db")
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	open := func() *Client {
+		c, err := Open(ctx, path, log)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	c := open()
+	jid := types.NewADJID("5511999990001", 0, 5)
+	c.wa.Store.ID = &jid
+	c.wa.Store.Account = &waAdv.ADVSignedDeviceIdentity{
+		Details: []byte{1}, AccountSignatureKey: make([]byte, 32), AccountSignature: make([]byte, 64), DeviceSignature: make([]byte, 64),
+	}
+	if err := c.wa.Store.Save(ctx); err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+
+	c = open()
+	if c.wa.Store.ID == nil {
+		t.Fatal("reinício comum não pode perder a sessão")
+	}
+	c.handleEvent(&events.LoggedOut{})
+	if err := <-c.Fatal(); err == nil {
+		t.Error("desvínculo deveria encerrar o processo")
+	}
+	c.Close()
+
+	c = open()
+	defer c.Close()
+	if c.wa.Store.ID != nil {
+		t.Error("sessão desvinculada continuou gravada")
 	}
 }
