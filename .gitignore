@@ -1,0 +1,21 @@
+# Binários e artefatos Go
+/bot
+/zenith-herald
+*.exe
+*.test
+*.out
+
+# Segredos e sessão do WhatsApp
+.env
+.env.*
+!example.env
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# IDEs e OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
