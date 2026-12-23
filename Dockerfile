@@ -20,7 +20,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build \
     ./cmd/bot
 
 # --- Estágio 2: Runner (mínimo e não-root) ---
-FROM alpine:3.21
+FROM alpine:3.25
 
 RUN apk update && apk upgrade --no-cache && \
     apk add --no-cache ca-certificates tzdata && \
