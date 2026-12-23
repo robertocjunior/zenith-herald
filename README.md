@@ -1,4 +1,23 @@
-# Zenith Herald
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+  <img src="docs/assets/logo.svg" alt="Pássaro do Zenith Herald" height="160">
+</picture>
+
+<br><br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/name-dark.svg">
+  <img src="docs/assets/name.svg" alt="ZENITH" height="36">
+</picture>
+
+# Herald
+
+[![CI](https://github.com/robertocjunior/zenith-herald/actions/workflows/ci.yml/badge.svg)](https://github.com/robertocjunior/zenith-herald/actions/workflows/ci.yml)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-A463F2)](LICENSE)
+
+</div>
 
 Bot de WhatsApp em Go que envia uma enquete aos aprovadores quando um pipeline do Azure DevOps para em uma aprovação de ambiente.
 
