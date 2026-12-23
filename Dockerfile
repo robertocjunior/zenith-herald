@@ -1,7 +1,10 @@
 # syntax=docker/dockerfile:1.10
 
 # --- Estágio 1: Builder ---
-FROM golang:1.27-alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS builder
+
+# Compilação cruzada nativa: evita emular arm64 no CI
+ARG TARGETOS TARGETARCH
 
 WORKDIR /src
 
@@ -10,7 +13,7 @@ RUN CGO_ENABLED=0 go mod download
 
 COPY . .
 
-RUN CGO_ENABLED=0 GOOS=linux go build \
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build \
     -trimpath \
     -ldflags="-w -s" \
     -o /out/zenith-herald \
