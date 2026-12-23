@@ -32,6 +32,7 @@ const maxTitle = 255
 type Azure interface {
 	WaitingRuns(ctx context.Context, pat string, pipelineIDs []int) ([]azure.Run, error)
 	Approval(ctx context.Context, pat, id string) (azure.Approval, error)
+	Build(ctx context.Context, pat string, id int) (azure.BuildResult, error)
 	Decide(ctx context.Context, pat, id, status, comment string) error
 }
 
@@ -110,7 +111,7 @@ func (s *Service) Scan(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if err := errors.Join(s.closeDecided(ctx), s.sendNew(ctx)); err != nil {
+	if err := errors.Join(s.closeDecided(ctx), s.sendResults(ctx), s.sendNew(ctx)); err != nil {
 		return err
 	}
 	s.scanMu.Lock()
@@ -159,14 +160,15 @@ func (s *Service) sendPoll(ctx context.Context, run azure.Run, person config.App
 	if err != nil {
 		return err
 	}
+	label := fmt.Sprintf("%s — %s", oneLine(run.Pipeline), oneLine(run.Number))
 	err = s.store.Add(ctx, store.Poll{
 		MessageID:  msg.MessageID,
 		Chat:       msg.Chat,
 		Recipient:  msg.Recipient,
 		Email:      person.Email,
 		ApprovalID: run.ApprovalID,
-		Label:      fmt.Sprintf("%s — %s", run.Pipeline, run.Number),
-	})
+		Label:      label,
+	}, store.Result{BuildID: run.BuildID, Email: person.Email, Chat: msg.Chat, Label: label, URL: run.URL})
 	if err != nil {
 		// Sem registro o voto não vale nada: retira a enquete.
 		return errors.Join(err, s.wa.Revoke(ctx, msg.Chat, msg.MessageID))
@@ -180,6 +182,63 @@ func (s *Service) sendPoll(ctx context.Context, run azure.Run, person config.App
 		}
 	}
 	return nil
+}
+
+// sendResults avisa quem recebeu a enquete se a execução aprovada deu certo.
+func (s *Service) sendResults(ctx context.Context) error {
+	results, err := s.store.PendingResults(ctx)
+	if err != nil {
+		return err
+	}
+	unfinished, err := s.store.Unfinished(ctx)
+	if err != nil {
+		return err
+	}
+	// O resultado só sai depois do aviso da decisão.
+	waiting := map[string]bool{}
+	for _, p := range unfinished {
+		waiting[p.Email+"\n"+p.Label] = true
+	}
+	var errs []error
+	for _, r := range results {
+		if waiting[r.Email+"\n"+r.Label] {
+			continue
+		}
+		if err := s.sendResult(ctx, r); err != nil {
+			errs = append(errs, fmt.Errorf("avisar resultado da execução %d: %w", r.BuildID, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (s *Service) sendResult(ctx context.Context, r store.Result) error {
+	build, err := s.azure.Build(ctx, string(s.cfg.AzurePAT), r.BuildID)
+	if errors.Is(err, azure.ErrNotFound) {
+		return s.store.DeleteResult(ctx, r.BuildID, r.Email)
+	}
+	if err != nil || !build.Finished() {
+		return err
+	}
+	if err := s.wa.SendText(ctx, r.Chat, strings.TrimSpace(resultText(build.Result)+"\n"+r.Label+"\n"+r.URL)); err != nil {
+		return err
+	}
+	s.log.Info("resultado avisado", "email", r.Email, "build_id", r.BuildID, "resultado", build.Result)
+	return s.store.DeleteResult(ctx, r.BuildID, r.Email)
+}
+
+func resultText(result string) string {
+	switch result {
+	case "succeeded":
+		return "🎉 *Deu certo:* execução concluída com sucesso"
+	case "partiallySucceeded":
+		return "⚠️ *Concluída com avisos:* confira a execução"
+	case "failed":
+		return "🔴 *Deu erro:* a execução falhou"
+	case "canceled":
+		return "⚪ *Cancelada:* a execução não foi até o fim"
+	default:
+		return "⚪ Execução encerrada (" + result + ")"
+	}
 }
 
 func (s *Service) closeDecided(ctx context.Context) error {
@@ -210,6 +269,12 @@ func (s *Service) closeIfDecided(ctx context.Context, p store.Poll) error {
 				return nil
 			}
 			p.Outcome = outcome(ap)
+			// Recusada ou expirada: a execução não roda e a própria decisão já é o resultado.
+			if ap.Status != azure.StatusApproved && ap.Status != azure.StatusPending {
+				if err := s.dropResult(ctx, p); err != nil {
+					return err
+				}
+			}
 		}
 		// Primeiro invalida o voto; apagar a mensagem pode falhar e ser repetido.
 		if err := s.store.SetState(ctx, p.MessageID, store.StateClosing, p.Outcome); err != nil {
@@ -224,6 +289,19 @@ func (s *Service) closeIfDecided(ctx context.Context, p store.Poll) error {
 	}
 	s.log.Info("enquete encerrada", "email", p.Email, "approval_id", p.ApprovalID)
 	return s.store.SetState(ctx, p.MessageID, store.StateDone, p.Outcome)
+}
+
+func (s *Service) dropResult(ctx context.Context, p store.Poll) error {
+	results, err := s.store.PendingResults(ctx)
+	if err != nil {
+		return err
+	}
+	for _, r := range results {
+		if r.Email == p.Email && r.Label == p.Label {
+			return s.store.DeleteResult(ctx, r.BuildID, r.Email)
+		}
+	}
+	return nil
 }
 
 // HandleVote aplica no Azure o voto recebido na enquete.
@@ -243,7 +321,7 @@ func (s *Service) HandleVote(ctx context.Context, v Vote) error {
 		return err
 	}
 	if v.Voter == "" || v.Voter != p.Recipient {
-		return errors.New("voto ignorado: remetente não é o destinatário da enquete")
+		return fmt.Errorf("voto ignorado: remetente (%s) não é o destinatário da enquete", v.Voter)
 	}
 	if p.State != store.StateOpen {
 		s.log.Info("voto ignorado: enquete já encerrada", "email", p.Email, "approval_id", p.ApprovalID)

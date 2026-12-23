@@ -23,7 +23,15 @@ CREATE TABLE IF NOT EXISTS polls (
 	created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE UNIQUE INDEX IF NOT EXISTS polls_approver ON polls (approval_id, email);
-CREATE INDEX IF NOT EXISTS polls_state ON polls (state);`
+CREATE INDEX IF NOT EXISTS polls_state ON polls (state);
+CREATE TABLE IF NOT EXISTS results (
+	build_id INTEGER NOT NULL,
+	email    TEXT NOT NULL,
+	chat     TEXT NOT NULL,
+	label    TEXT NOT NULL,
+	url      TEXT NOT NULL,
+	PRIMARY KEY (build_id, email)
+);`
 
 // Estados de uma enquete.
 const (
@@ -45,6 +53,15 @@ type Poll struct {
 	Label      string
 	State      string
 	Outcome    string
+}
+
+// Result é o aviso de resultado que um aprovador ainda vai receber.
+type Result struct {
+	BuildID int
+	Email   string
+	Chat    string
+	Label   string
+	URL     string
 }
 
 // Store guarda enquetes em SQLite.
@@ -78,12 +95,27 @@ func scan(row interface{ Scan(...any) error }) (Poll, error) {
 	return p, err
 }
 
-// Add grava uma enquete aberta.
-func (s *Store) Add(ctx context.Context, p Poll) error {
-	_, err := s.db.ExecContext(ctx,
+// Add grava uma enquete aberta e o aviso de resultado da execução.
+func (s *Store) Add(ctx context.Context, p Poll, r Result) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	_, err = tx.ExecContext(ctx,
 		`INSERT INTO polls (message_id, chat, recipient, email, approval_id, label, state) VALUES (?, ?, ?, ?, ?, ?, 'open')`,
 		p.MessageID, p.Chat, p.Recipient, p.Email, p.ApprovalID, p.Label)
-	return err
+	if err != nil {
+		return err
+	}
+	// Uma execução com várias aprovações gera um único aviso por pessoa.
+	_, err = tx.ExecContext(ctx,
+		`INSERT OR REPLACE INTO results (build_id, email, chat, label, url) VALUES (?, ?, ?, ?, ?)`,
+		r.BuildID, r.Email, r.Chat, r.Label, r.URL)
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // ByMessage busca pelo ID da mensagem do WhatsApp.
@@ -114,6 +146,30 @@ func (s *Store) Unfinished(ctx context.Context) ([]Poll, error) {
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+// PendingResults lista os avisos de resultado ainda não enviados.
+func (s *Store) PendingResults(ctx context.Context) ([]Result, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT build_id, email, chat, label, url FROM results ORDER BY build_id, email`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Result
+	for rows.Next() {
+		var r Result
+		if err := rows.Scan(&r.BuildID, &r.Email, &r.Chat, &r.Label, &r.URL); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// DeleteResult remove um aviso enviado ou que perdeu o sentido.
+func (s *Store) DeleteResult(ctx context.Context, buildID int, email string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM results WHERE build_id = ? AND email = ?`, buildID, email)
+	return err
 }
 
 // SetState muda o estado e o resultado exibido ao aprovador.

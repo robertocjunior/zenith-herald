@@ -24,6 +24,7 @@ type fakeAzure struct {
 	approvals map[string]*azure.Approval
 	decisions []decided
 	decideErr error
+	build     azure.BuildResult
 }
 
 func (f *fakeAzure) WaitingRuns(context.Context, string, []int) ([]azure.Run, error) {
@@ -36,6 +37,10 @@ func (f *fakeAzure) Approval(_ context.Context, _, id string) (azure.Approval, e
 		return azure.Approval{}, azure.ErrNotFound
 	}
 	return *ap, nil
+}
+
+func (f *fakeAzure) Build(context.Context, string, int) (azure.BuildResult, error) {
+	return f.build, nil
 }
 
 func (f *fakeAzure) Decide(_ context.Context, pat, id, status, comment string) error {
@@ -246,6 +251,41 @@ func TestRecipients(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("%s: destinatários = %q, esperado %q", name, got, tc.want)
 		}
+	}
+}
+
+func TestResultMessage(t *testing.T) {
+	t.Parallel()
+	for result, want := range map[string]string{"succeeded": "Deu certo", "failed": "Deu erro", "canceled": "Cancelada"} {
+		s, az, wa := setup(t, pending("ana@x.com"))
+		scan(t, s)
+		az.build = azure.BuildResult{Status: "inProgress"}
+		if err := s.HandleVote(context.Background(), vote("msg-1", anaPhone, OptionApprove)); err != nil {
+			t.Fatal(err)
+		}
+		scan(t, s)
+		if len(wa.texts) != 1 {
+			t.Fatalf("aviso antes do fim: %v", wa.texts)
+		}
+		az.build = azure.BuildResult{Status: "completed", Result: result}
+		scan(t, s)
+		scan(t, s) // avisa uma vez só
+		if len(wa.texts) != 2 || !strings.Contains(wa.texts[1], want) || !strings.Contains(wa.texts[1], "https://az/run/10") {
+			t.Errorf("%s: textos = %q", result, wa.texts)
+		}
+	}
+}
+
+func TestRejectedRunHasNoResultMessage(t *testing.T) {
+	t.Parallel()
+	s, az, wa := setup(t, pending("ana@x.com"))
+	scan(t, s)
+	az.finish("ap-1", azure.StatusRejected, "")
+	az.build = azure.BuildResult{Status: "completed", Result: "failed"}
+	scan(t, s)
+	scan(t, s)
+	if len(wa.texts) != 1 {
+		t.Errorf("textos = %q", wa.texts)
 	}
 }
 

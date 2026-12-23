@@ -3,6 +3,7 @@
 Bot de WhatsApp em Go que envia uma enquete aos aprovadores quando um pipeline do Azure DevOps para em uma aprovação de ambiente.
 
 - **Votou na enquete:** o bot aprova ou recusa no Azure, no nome de quem votou.
+- **A execução terminou:** quem recebeu a enquete é avisado se deu certo ou não.
 - **Decidiram pelo Azure:** o bot apaga a enquete, avisa quem decidiu e ignora votos atrasados.
 
 ## Como funciona

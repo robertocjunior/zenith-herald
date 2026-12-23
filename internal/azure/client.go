@@ -66,6 +66,15 @@ type Run struct {
 	URL string
 }
 
+// BuildResult é a situação de uma execução.
+type BuildResult struct {
+	Status string `json:"status"`
+	Result string `json:"result"`
+}
+
+// Finished informa se a execução terminou.
+func (b BuildResult) Finished() bool { return b.Status == "completed" }
+
 // Client acessa um projeto do Azure DevOps.
 type Client struct {
 	baseURL string
@@ -233,6 +242,14 @@ func (c *Client) WaitingRuns(ctx context.Context, pat string, pipelineIDs []int)
 		}
 	}
 	return runs, nil
+}
+
+// Build lê a situação de uma execução.
+func (c *Client) Build(ctx context.Context, pat string, id int) (BuildResult, error) {
+	var out BuildResult
+	path := c.projectPath(fmt.Sprintf("build/builds/%d", id))
+	err := c.do(ctx, pat, http.MethodGet, path, url.Values{"api-version": {apiVersion}}, nil, &out)
+	return out, err
 }
 
 // Approval lê uma aprovação com seus passos.

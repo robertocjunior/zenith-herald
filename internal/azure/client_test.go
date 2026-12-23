@@ -51,6 +51,16 @@ func TestWaitingRuns(t *testing.T) {
 	}
 }
 
+func TestBuild(t *testing.T) {
+	t.Parallel()
+	c := newServer(t, map[string]http.HandlerFunc{
+		"GET /org/Meu Projeto/_apis/build/builds/10": reply(`{"id":10,"status":"completed","result":"failed"}`),
+	})
+	if b, err := c.Build(context.Background(), "p", 10); err != nil || !b.Finished() || b.Result != "failed" {
+		t.Errorf("build = %+v, err = %v", b, err)
+	}
+}
+
 func TestDecide(t *testing.T) {
 	t.Parallel()
 	c := newServer(t, map[string]http.HandlerFunc{
