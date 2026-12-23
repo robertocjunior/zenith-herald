@@ -12,8 +12,8 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 )
 
+// Sem t.Parallel neste pacote: o logger global da libsignal não suporta sessões abertas em paralelo.
 func TestOpenAndResolveSender(t *testing.T) {
-	t.Parallel()
 	ctx := context.Background()
 	c, err := Open(ctx, filepath.Join(t.TempDir(), "wa.db"), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
@@ -49,7 +49,6 @@ func TestOpenAndResolveSender(t *testing.T) {
 
 // Depois de desvinculado, o próximo início precisa voltar ao pareamento.
 func TestLoggedOutSessionIsDeleted(t *testing.T) {
-	t.Parallel()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "wa.db")
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
