@@ -60,6 +60,8 @@ type fakeWA struct {
 	titles    []string
 	revoked   []string
 	texts     []string
+	links     []string
+	linkErr   error
 	revokeErr error
 }
 
@@ -85,6 +87,11 @@ func (f *fakeWA) SendText(_ context.Context, _, text string) error {
 	return nil
 }
 
+func (f *fakeWA) SendLink(_ context.Context, _, title, _, url string) error {
+	f.links = append(f.links, title+" "+url)
+	return f.linkErr
+}
+
 const (
 	anaPhone = "5511999990001"
 	biaPhone = "5511999990002"
@@ -106,7 +113,7 @@ func setup(t *testing.T, ap *azure.Approval) (*Service, *fakeAzure, *fakeWA) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	az := &fakeAzure{
-		runs:      []azure.Run{{ApprovalID: "ap-1", BuildID: 10, Number: "n1", Pipeline: "Deploy", Branch: "main"}},
+		runs:      []azure.Run{{ApprovalID: "ap-1", BuildID: 10, Number: "n1", Pipeline: "Deploy", Branch: "main", URL: "https://az/run/10"}},
 		approvals: map[string]*azure.Approval{"ap-1": ap},
 	}
 	wa := &fakeWA{}
@@ -239,6 +246,17 @@ func TestRecipients(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("%s: destinatários = %q, esperado %q", name, got, tc.want)
 		}
+	}
+}
+
+func TestRunLink(t *testing.T) {
+	t.Parallel()
+	s, _, wa := setup(t, pending("ana@x.com"))
+	wa.linkErr = errors.New("sem rede")
+	scan(t, s)
+	scan(t, s) // falha no link não reenvia nada
+	if len(wa.polls) != 1 || len(wa.links) != 1 || wa.links[0] != "Deploy https://az/run/10" {
+		t.Errorf("enquetes = %d, links = %v", len(wa.polls), wa.links)
 	}
 }
 

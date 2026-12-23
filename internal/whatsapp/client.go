@@ -249,6 +249,25 @@ func (c *Client) SendText(ctx context.Context, chat, text string) error {
 	return nil
 }
 
+// SendLink envia um cartão de link; o WhatsApp exige que a URL também apareça no texto.
+func (c *Client) SendLink(ctx context.Context, chat, title, description, url string) error {
+	to, err := types.ParseJID(chat)
+	if err != nil {
+		return fmt.Errorf("whatsapp: %w", err)
+	}
+	text := "🔗 *" + title + "*\n" + url
+	msg := &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+		Text:        &text,
+		MatchedText: &url,
+		Title:       &title,
+		Description: &description,
+	}}
+	if _, err := c.wa.SendMessage(ctx, to, msg); err != nil {
+		return fmt.Errorf("whatsapp: enviar link: %w", err)
+	}
+	return nil
+}
+
 // slogAdapter encaminha os logs do whatsmeow para o slog.
 type slogAdapter struct{ log *slog.Logger }
 

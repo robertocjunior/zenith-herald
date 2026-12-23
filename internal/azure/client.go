@@ -62,6 +62,8 @@ type Run struct {
 	Branch       string
 	RequestedFor string
 	Message      string
+	// URL abre a execução no navegador.
+	URL string
 }
 
 // Client acessa um projeto do Azure DevOps.
@@ -180,6 +182,11 @@ func (c *Client) WaitingRuns(ctx context.Context, pat string, pipelineIDs []int)
 			Definition   struct {
 				Name string `json:"name"`
 			} `json:"definition"`
+			Links struct {
+				Web struct {
+					Href string `json:"href"`
+				} `json:"web"`
+			} `json:"_links"`
 		} `json:"value"`
 	}
 	query := url.Values{
@@ -221,6 +228,7 @@ func (c *Client) WaitingRuns(ctx context.Context, pat string, pipelineIDs []int)
 				Branch:       strings.TrimPrefix(b.SourceBranch, "refs/heads/"),
 				RequestedFor: b.RequestedFor.DisplayName,
 				Message:      b.TriggerInfo["ci.message"],
+				URL:          b.Links.Web.Href,
 			})
 		}
 	}

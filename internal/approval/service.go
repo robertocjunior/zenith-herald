@@ -49,6 +49,8 @@ type Messenger interface {
 	SendPoll(ctx context.Context, phone, title string, options []string) (Sent, error)
 	Revoke(ctx context.Context, chat, messageID string) error
 	SendText(ctx context.Context, chat, text string) error
+	// SendLink envia um cartão clicável com título e descrição.
+	SendLink(ctx context.Context, chat, title, description, url string) error
 }
 
 // Vote é um voto já decifrado e com remetente autenticado pelo WhatsApp.
@@ -170,6 +172,13 @@ func (s *Service) sendPoll(ctx context.Context, run azure.Run, person config.App
 		return errors.Join(err, s.wa.Revoke(ctx, msg.Chat, msg.MessageID))
 	}
 	s.log.Info("enquete enviada", "email", person.Email, "build_id", run.BuildID, "approval_id", run.ApprovalID)
+
+	// O link é complementar: falha aqui não invalida nem reenvia a enquete.
+	if run.URL != "" {
+		if err := s.wa.SendLink(ctx, msg.Chat, oneLine(run.Pipeline), "Execução "+oneLine(run.Number), run.URL); err != nil {
+			s.log.Warn("falha ao enviar link da execução", "email", person.Email, "error", err)
+		}
+	}
 	return nil
 }
 

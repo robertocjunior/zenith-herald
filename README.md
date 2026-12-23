@@ -8,7 +8,7 @@ Bot de WhatsApp em Go que envia uma enquete aos aprovadores quando um pipeline d
 ## Como funciona
 
 1. A cada `POLL_INTERVAL_SECONDS`, o bot procura execuções em andamento dos pipelines configurados com aprovação aberta.
-2. Cada aprovador pendente que está no de-para do `.env` recebe a enquete `✅ Aprovar` / `❌ Recusar`.
+2. Cada aprovador pendente que está no de-para do `.env` recebe a enquete `✅ Aprovar` / `❌ Recusar` e um cartão com o link da execução.
 3. O voto só vale se vier do número que recebeu a enquete e se a aprovação ainda estiver pendente.
 
 O Azure DevOps não informa o telefone dos usuários, por isso o de-para fica no `.env`.

@@ -34,7 +34,7 @@ func TestWaitingRuns(t *testing.T) {
 				t.Error("PAT não enviado")
 			}
 			_, _ = w.Write([]byte(`{"value":[{"id":10,"buildNumber":"2026.1","sourceBranch":"refs/heads/main",
-				"requestedFor":{"displayName":"Ana"},"definition":{"name":"Deploy"},"triggerInfo":{"ci.message":"corrige x"}}]}`))
+				"requestedFor":{"displayName":"Ana"},"definition":{"name":"Deploy"},"triggerInfo":{"ci.message":"corrige x"},"_links":{"web":{"href":"https://az/run/10"}}}]}`))
 		},
 		"GET /org/Meu Projeto/_apis/build/builds/10/timeline": reply(`{"records":[
 			{"id":"feito","type":"Checkpoint.Approval","state":"completed"},
@@ -45,7 +45,7 @@ func TestWaitingRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Run{ApprovalID: "ap-1", BuildID: 10, Number: "2026.1", Pipeline: "Deploy", Branch: "main", RequestedFor: "Ana", Message: "corrige x"}
+	want := Run{ApprovalID: "ap-1", BuildID: 10, Number: "2026.1", Pipeline: "Deploy", Branch: "main", RequestedFor: "Ana", Message: "corrige x", URL: "https://az/run/10"}
 	if len(runs) != 1 || runs[0] != want {
 		t.Errorf("runs = %+v", runs)
 	}
